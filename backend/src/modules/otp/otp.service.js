@@ -16,12 +16,14 @@ const { invokeWithClientIp } = require("../../utils/clientIp");
  * Service: Send Subscription OTP
  * Triggers OTP send via operator gateway and logs audit record in otp_requests (flow_type = 'subscribe')
  */
-async function sendSubscribeOtp(msisdn, subServiceId, clientId = 1, clientIp = null) {
+async function sendSubscribeOtp(msisdn, subServiceId, clientId = 1, clientIp = null, fraud = null) {
   try {
     const telecomConfig = await telecomConfigService.getTelecomConfigByClientId(clientId);
     const provider = telecomFactory.getTelecomProvider(telecomConfig);
 
-    const res = await invokeWithClientIp(provider, "subscribeOtp", [msisdn, subServiceId], clientIp);
+    const res = provider && provider.forwardsClientIp
+      ? await provider.subscribeOtp(msisdn, subServiceId, clientIp, "subscribeOtp", fraud)
+      : await invokeWithClientIp(provider, "subscribeOtp", [msisdn, subServiceId], clientIp);
 
     if (!telecomMapper.issuccess(res.responseCode)) {
       throw new Error(res.message || "Failed to send OTP");
@@ -40,6 +42,7 @@ async function sendSubscribeOtp(msisdn, subServiceId, clientId = 1, clientIp = n
     return {
       msisdn,
       transactionId: res.transactionId,
+      pinRequestId: res.pinRequestId || res.transactionId,
     };
   } catch (error) {
     console.error("sendSubscribeOtp error:", error.message);
@@ -51,12 +54,14 @@ async function sendSubscribeOtp(msisdn, subServiceId, clientId = 1, clientIp = n
  * Service: Verify Subscription OTP & Complete Subscription Signup
  * Validates OTP with operator, creates user record, updates user_client_relations & user_subscriptions state, and generates JWT tokens
  */
-async function verifySubscribeOtp(msisdn, otp, clientId = 1, clientIp = null) {
+async function verifySubscribeOtp(msisdn, otp, clientId = 1, clientIp = null, pinRequestId = null) {
   try {
     const telecomConfig = await telecomConfigService.getTelecomConfigByClientId(clientId);
     const provider = telecomFactory.getTelecomProvider(telecomConfig);
 
-    const res = await invokeWithClientIp(provider, "validateOtp", [msisdn, otp], clientIp);
+    const res = provider && provider.forwardsClientIp
+      ? await provider.validateOtp(msisdn, otp, clientIp, "validateOtp", pinRequestId)
+      : await invokeWithClientIp(provider, "validateOtp", [msisdn, otp], clientIp);
 
     if (!telecomMapper.issuccess(res.responseCode)) {
       throw new Error(res.message || "OTP verification failed");

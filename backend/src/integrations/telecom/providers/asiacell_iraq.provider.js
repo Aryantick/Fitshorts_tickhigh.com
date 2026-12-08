@@ -7,8 +7,8 @@ const { attachTelecomLogger } = require("../../../utils/telecomLogger");
  * 
  * Supports:
  * 1. GET  /beecell-asiacell/api/v1/subscribers/{msisdn}/info?serviceId=13237 (checksub)
- * 2. POST /beecell-asiacell/api/v1/otp/send-pin   (new user otp send)
- * 3. POST /beecell-asiacell/api/v1/otp/verify-pin (new user otp verify)
+   * 2. POST /beecell-asiacell/api/v1/otp/send-pin   (msisdn + trackerRequestId + antiFrauduniqId)
+   * 3. POST /beecell-asiacell/api/v1/otp/verify-pin (msisdn + pin + pinRequestId)
  * 
  * Active users bypass Auth OTP via directAccess: true in telecom_configs.
  * Unsubscription completes locally as gateway provides no unsub endpoint.
@@ -140,14 +140,19 @@ class AsiacellIraqProvider {
   /**
    * 2. Send Subscription OTP (New User)
    * Target: POST /beecell-asiacell/api/v1/otp/send-pin
-   * Payload: { "msisdn": "9647701234567" }
+   * Payload: { msisdn, trackerRequestId, antiFrauduniqId }
+   * trackerRequestId and antiFrauduniqId come from the frontend anti-fraud script.
    */
-  async subscribeOtp(msisdn, subServiceId = null, clientIp = null, action = "subscribeOtp") {
+  async subscribeOtp(msisdn, subServiceId = null, clientIp = null, action = "subscribeOtp", fraud = null) {
     try {
       this._logForwardedIp(action, msisdn, clientIp);
       const payload = {
         msisdn: String(msisdn),
       };
+      const trackerRequestId = fraud && fraud.trackerRequestId;
+      const antiFrauduniqId = fraud && fraud.antiFrauduniqId;
+      if (trackerRequestId) payload.trackerRequestId = String(trackerRequestId);
+      if (antiFrauduniqId) payload.antiFrauduniqId = String(antiFrauduniqId);
 
       const response = await this.client.post("/beecell-asiacell/api/v1/otp/send-pin", payload, {
         metadata: { action, msisdn },
@@ -159,13 +164,14 @@ class AsiacellIraqProvider {
         data.success !== false &&
         (response.status === 200 || data.responseType === 200 || data.success === true);
 
-      const txnId = data.transactionId || data.transId || `TXN_${Date.now()}`;
+      const pinRequestId = data.pinRequestId || data.transactionId || data.transId || `TXN_${Date.now()}`;
 
       return {
         responseCode: isSuccess ? "0" : String(data.responseType || "1"),
-        transactionId: String(txnId),
+        transactionId: String(pinRequestId),
         message: data.message || (isSuccess ? "OTP sent successfully" : "Failed to send OTP"),
         ...data,
+        pinRequestId: String(pinRequestId),
       };
     } catch (error) {
       console.error("Asiacell Iraq subscribeOtp error:", error.message);
@@ -180,15 +186,17 @@ class AsiacellIraqProvider {
   /**
    * 3. Validate Subscription OTP (New User)
    * Target: POST /beecell-asiacell/api/v1/otp/verify-pin
-   * Payload: { "msisdn": "9647701234567", "pin": "1234" }
+   * Payload: { "msisdn": "9647701234567", "pin": "1234", "pinRequestId": "..." }
+   * pinRequestId is the value returned by send-pin.
    */
-  async validateOtp(msisdn, otp, clientIp = null, action = "validateOtp") {
+  async validateOtp(msisdn, otp, clientIp = null, action = "validateOtp", pinRequestId = null) {
     try {
       this._logForwardedIp(action, msisdn, clientIp);
       const payload = {
         msisdn: String(msisdn),
         pin: String(otp),
       };
+      if (pinRequestId) payload.pinRequestId = String(pinRequestId);
 
       const response = await this.client.post("/beecell-asiacell/api/v1/otp/verify-pin", payload, {
         metadata: { action, msisdn },

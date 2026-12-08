@@ -178,8 +178,11 @@ test("Asiacell requests keep the existing bodies and add the customer IP headers
     assert.equal(provider.forwardsClientIp, true);
 
     await provider.checkSub(MSISDN, CUSTOMER_IP);
-    await provider.subscribeOtp(MSISDN, "ignored-plan", CUSTOMER_IP);
-    await provider.validateOtp(MSISDN, "1234", CUSTOMER_IP);
+    await provider.subscribeOtp(MSISDN, "ignored-plan", CUSTOMER_IP, "subscribeOtp", {
+      trackerRequestId: "tracker-1",
+      antiFrauduniqId: "fraud-1",
+    });
+    await provider.validateOtp(MSISDN, "1234", CUSTOMER_IP, "validateOtp", "pin-req-1");
     await provider.authOtpGenerate(MSISDN, CUSTOMER_IP);
     await provider.authOtpValidate(MSISDN, "1234", CUSTOMER_IP);
     await provider.subscribeOtp(MSISDN, null, null);
@@ -194,14 +197,18 @@ test("Asiacell requests keep the existing bodies and add the customer IP headers
     assert.equal(checkSub.headers["X-Real-IP"], CUSTOMER_IP);
 
     assert.equal(sendPin.url, "/beecell-asiacell/api/v1/otp/send-pin");
-    assert.deepEqual(sendPin.data, { msisdn: MSISDN });
+    assert.deepEqual(sendPin.data, {
+      msisdn: MSISDN,
+      trackerRequestId: "tracker-1",
+      antiFrauduniqId: "fraud-1",
+    });
     assert.equal(sendPin.headers["Content-Type"], "application/json");
     assert.equal(sendPin.headers["X-Forwarded-For"], CUSTOMER_IP);
     assert.equal(sendPin.headers["X-Real-IP"], CUSTOMER_IP);
     assert.equal(sendPin.metadata.action, "subscribeOtp");
 
     assert.equal(verifyPin.url, "/beecell-asiacell/api/v1/otp/verify-pin");
-    assert.deepEqual(verifyPin.data, { msisdn: MSISDN, pin: "1234" });
+    assert.deepEqual(verifyPin.data, { msisdn: MSISDN, pin: "1234", pinRequestId: "pin-req-1" });
     assert.equal(verifyPin.headers["Content-Type"], "application/json");
     assert.equal(verifyPin.headers["X-Forwarded-For"], CUSTOMER_IP);
     assert.equal(verifyPin.headers["X-Real-IP"], CUSTOMER_IP);
