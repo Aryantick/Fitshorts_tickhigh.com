@@ -6,9 +6,9 @@ const { attachTelecomLogger } = require("../../../utils/telecomLogger");
  * Multi-tenant fitness reels platform adapter for Iraq (subdomain: 'asiq')
  * 
  * Supports:
- * 1. GET  /beecell/api/users/info (checksub) with serviceId=13237
- * 2. POST /beecell/api/otp/send   (new user otp send)
- * 3. POST /beecell/api/otp/verify (new user otp verify)
+ * 1. GET  /beecell-asiacell/api/v1/subscribers/{msisdn}/info?serviceId=13237 (checksub)
+ * 2. POST /beecell-asiacell/api/v1/otp/send-pin   (new user otp send)
+ * 3. POST /beecell-asiacell/api/v1/otp/verify-pin (new user otp verify)
  * 
  * Active users bypass Auth OTP via directAccess: true in telecom_configs.
  * Unsubscription completes locally as gateway provides no unsub endpoint.
@@ -39,40 +39,47 @@ class AsiacellIraqProvider {
 
   /**
    * 1. Check Subscription Status
-   * Target: GET /beecell/api/users/info?msisdn={msisdn}&serviceId={serviceId}
+   * Target: GET /beecell-asiacell/api/v1/subscribers/{msisdn}/info?serviceId={serviceId}
    * 
    * Gateway Responses:
-   * - {"status":"active_subscriber", "activationDate":"...", "renewalDate":"..."}
-   * - {"status":"inactive_subscriber", "activationDate":"...", "renewalDate":"..."}
-   * - {"status":"unsubscriber"}
-   * - {"status":"notFound"}
+   * - {"msisdn":"...", "status":"Active"}
+   * - {"msisdn":"...", "status":"Inactive"}
+   * - {"msisdn":"...", "status":"Unsubscriber"}
+   * - {"msisdn":"...", "status":"Not Found"}
    */
   async checkSub(msisdn) {
     try {
-      const response = await this.client.get("/beecell/api/users/info", {
-        metadata: { action: "checkSub", msisdn },
-        params: {
-          msisdn: String(msisdn),
-          serviceId: this.serviceId,
-        },
-      });
+      const encodedMsisdn = encodeURIComponent(String(msisdn));
+      const response = await this.client.get(
+        `/beecell-asiacell/api/v1/subscribers/${encodedMsisdn}/info`,
+        {
+          metadata: { action: "checkSub", msisdn },
+          params: {
+            serviceId: this.serviceId,
+          },
+        }
+      );
 
       const data = response.data || {};
-      const rawStatus = String(data.status || "").toLowerCase();
+      const rawStatus = String(data.status || "").trim().toLowerCase();
 
       let currentStatus = "unsub";
       let subscriptionStatus = "INACTIVE";
 
-      if (rawStatus === "active_subscriber" || rawStatus === "active") {
+      if (rawStatus === "active" || rawStatus === "active_subscriber") {
         currentStatus = "active";
         subscriptionStatus = "ACTIVE";
-      } else if (rawStatus === "inactive_subscriber") {
+      } else if (rawStatus === "inactive" || rawStatus === "inactive_subscriber") {
         currentStatus = "unsub";
         subscriptionStatus = "INACTIVE";
       } else if (rawStatus === "unsubscriber") {
         currentStatus = "unsub";
         subscriptionStatus = "UNSUBSCRIBER";
-      } else if (rawStatus === "notfound" || rawStatus === "not_found") {
+      } else if (
+        rawStatus === "not found" ||
+        rawStatus === "notfound" ||
+        rawStatus === "not_found"
+      ) {
         currentStatus = "unsub";
         subscriptionStatus = "NOT_FOUND";
       } else {
@@ -104,8 +111,8 @@ class AsiacellIraqProvider {
 
   /**
    * 2. Send Subscription OTP (New User)
-   * Target: POST /beecell/api/otp/send
-   * Payload: { "msisdn": "96477XXXXXXXX" }
+   * Target: POST /beecell-asiacell/api/v1/otp/send-pin
+   * Payload: { "msisdn": "9647701234567" }
    */
   async subscribeOtp(msisdn, subServiceId = null) {
     try {
@@ -113,7 +120,7 @@ class AsiacellIraqProvider {
         msisdn: String(msisdn),
       };
 
-      const response = await this.client.post("/beecell/api/otp/send", payload, {
+      const response = await this.client.post("/beecell-asiacell/api/v1/otp/send-pin", payload, {
         metadata: { action: "subscribeOtp", msisdn },
         headers: { "Content-Type": "application/json" },
       });
@@ -143,17 +150,17 @@ class AsiacellIraqProvider {
 
   /**
    * 3. Validate Subscription OTP (New User)
-   * Target: POST /beecell/api/otp/verify
-   * Payload: { "msisdn": "96477XXXXXXXX", "code": "12345" }
+   * Target: POST /beecell-asiacell/api/v1/otp/verify-pin
+   * Payload: { "msisdn": "9647701234567", "pin": "1234" }
    */
   async validateOtp(msisdn, otp) {
     try {
       const payload = {
         msisdn: String(msisdn),
-        code: String(otp),
+        pin: String(otp),
       };
 
-      const response = await this.client.post("/beecell/api/otp/verify", payload, {
+      const response = await this.client.post("/beecell-asiacell/api/v1/otp/verify-pin", payload, {
         metadata: { action: "validateOtp", msisdn },
         headers: { "Content-Type": "application/json" },
       });
