@@ -2,12 +2,20 @@
  * Main Express Application Initialization
  * Configures CORS, middleware, multi-tenant resolver, and route handlers.
  */
+require("dotenv").config();
+
 const express = require("express");
 const cookieParser = require("cookie-parser");
 const tenantResolver = require("./middlewares/tenantResolver.middleware");
+const { resolveTrustProxySetting } = require("./utils/clientIp");
 
 const app = express();
 const port = process.env.PORT || 3000;
+
+// Trust only a configured number of reverse-proxy hops (default 1).
+// TRUST_PROXY_HOPS=2 when a load balancer sits in front of nginx.
+// TRUST_PROXY_HOPS=0 when Node is reached directly. Do not set this to true.
+app.set("trust proxy", resolveTrustProxySetting());
 
 // 1. Configure CORS Middleware for cross-origin requests
 app.use((req, res, next) => {

@@ -1,5 +1,6 @@
 const authOtpService = require("./authOtp.service");
 const apiResponse = require("../../utils/apiResponse");
+const { resolveClientIp } = require("../../utils/clientIp");
 
 /**
  * Controller: Send Auth OTP for Existing User Login (POST /api/auth-otp/send)
@@ -12,7 +13,8 @@ async function sendOtp(req, res) {
 
   try {
     const clientId = req.client ? req.client.id : 1;
-    const result = await authOtpService.sendAuthOtp(msisdn, clientId);
+    const clientIp = resolveClientIp(req);
+    const result = await authOtpService.sendAuthOtp(msisdn, clientId, clientIp);
     return apiResponse(res, 200, "OTP sent successfully", result);
   } catch (error) {
     return apiResponse(res, 400, error.message);
@@ -31,7 +33,8 @@ async function verifyOtp(req, res) {
 
   try {
     const clientId = req.client ? req.client.id : 1;
-    const result = await authOtpService.verifyAuthOtp(msisdn, otp, clientId);
+    const clientIp = resolveClientIp(req);
+    const result = await authOtpService.verifyAuthOtp(msisdn, otp, clientId, clientIp);
 
     res.cookie("refreshToken", result.refreshToken, {
       httpOnly: true,

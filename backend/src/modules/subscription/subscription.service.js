@@ -7,6 +7,7 @@ const subscriptionRepository = require("./subscription.repository");
 const authRepository = require("../auth/auth.repository");
 const { generateAccessToken, generateRefreshToken } = require("../../utils/jwt");
 const bcrypt = require("bcrypt");
+const { invokeWithClientIp } = require("../../utils/clientIp");
 
 /**
  * Service: Check MSISDN Status from Telecom Gateway
@@ -14,12 +15,12 @@ const bcrypt = require("bcrypt");
  * If telecom operator reports active subscriber, automatically creates user, records client relation,
  * upserts subscription state, and generates authentication tokens for seamless direct access.
  */
-async function checkMsisdnStatus(msisdn, clientId = 1) {
+async function checkMsisdnStatus(msisdn, clientId = 1, clientIp = null) {
   try {
     const telecomConfig = await telecomConfigService.getTelecomConfigByClientId(clientId);
     const provider = telecomFactory.getTelecomProvider(telecomConfig);
 
-    const res = await provider.checkSub(msisdn);
+    const res = await invokeWithClientIp(provider, "checkSub", [msisdn], clientIp);
 
     if (!telecomMapper.issuccess(res.responseCode)) {
       throw new Error("Telecom check failed");

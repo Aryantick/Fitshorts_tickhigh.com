@@ -7,17 +7,18 @@ const usersRepository = require("../users/users.repository");
 const authRepository = require("../auth/auth.repository");
 const { generateAccessToken, generateRefreshToken } = require("../../utils/jwt");
 const bcrypt = require("bcrypt");
+const { invokeWithClientIp } = require("../../utils/clientIp");
 
 /**
  * Service: Send Auth OTP for Existing User Login
  * Triggers auth OTP via operator gateway and logs audit record in otp_requests (flow_type = 'auth')
  */
-async function sendAuthOtp(msisdn, clientId = 1) {
+async function sendAuthOtp(msisdn, clientId = 1, clientIp = null) {
   try {
     const telecomConfig = await telecomConfigService.getTelecomConfigByClientId(clientId);
     const provider = telecomFactory.getTelecomProvider(telecomConfig);
 
-    const res = await provider.authOtpGenerate(msisdn);
+    const res = await invokeWithClientIp(provider, "authOtpGenerate", [msisdn], clientIp);
 
     if (!telecomMapper.issuccess(res.responseCode)) {
       throw new Error("Failed to send OTP");
@@ -39,12 +40,12 @@ async function sendAuthOtp(msisdn, clientId = 1) {
  * Service: Verify Auth OTP for Existing User Login
  * Validates OTP with operator gateway, verifies existing user in DB, records tenant relation & generates JWT session tokens
  */
-async function verifyAuthOtp(msisdn, otp, clientId = 1) {
+async function verifyAuthOtp(msisdn, otp, clientId = 1, clientIp = null) {
   try {
     const telecomConfig = await telecomConfigService.getTelecomConfigByClientId(clientId);
     const provider = telecomFactory.getTelecomProvider(telecomConfig);
 
-    const res = await provider.authOtpValidate(msisdn, otp);
+    const res = await invokeWithClientIp(provider, "authOtpValidate", [msisdn, otp], clientIp);
 
     if (!telecomMapper.issuccess(res.responseCode)) {
       throw new Error("OTP verification failed");

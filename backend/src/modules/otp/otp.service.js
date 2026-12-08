@@ -10,17 +10,18 @@ const {
   generateRefreshToken,
 } = require("../../utils/jwt");
 const bcrypt = require("bcrypt");
+const { invokeWithClientIp } = require("../../utils/clientIp");
 
 /**
  * Service: Send Subscription OTP
  * Triggers OTP send via operator gateway and logs audit record in otp_requests (flow_type = 'subscribe')
  */
-async function sendSubscribeOtp(msisdn, subServiceId, clientId = 1) {
+async function sendSubscribeOtp(msisdn, subServiceId, clientId = 1, clientIp = null) {
   try {
     const telecomConfig = await telecomConfigService.getTelecomConfigByClientId(clientId);
     const provider = telecomFactory.getTelecomProvider(telecomConfig);
 
-    const res = await provider.subscribeOtp(msisdn, subServiceId);
+    const res = await invokeWithClientIp(provider, "subscribeOtp", [msisdn, subServiceId], clientIp);
 
     if (!telecomMapper.issuccess(res.responseCode)) {
       throw new Error(res.message || "Failed to send OTP");
@@ -50,12 +51,12 @@ async function sendSubscribeOtp(msisdn, subServiceId, clientId = 1) {
  * Service: Verify Subscription OTP & Complete Subscription Signup
  * Validates OTP with operator, creates user record, updates user_client_relations & user_subscriptions state, and generates JWT tokens
  */
-async function verifySubscribeOtp(msisdn, otp, clientId = 1) {
+async function verifySubscribeOtp(msisdn, otp, clientId = 1, clientIp = null) {
   try {
     const telecomConfig = await telecomConfigService.getTelecomConfigByClientId(clientId);
     const provider = telecomFactory.getTelecomProvider(telecomConfig);
 
-    const res = await provider.validateOtp(msisdn, otp);
+    const res = await invokeWithClientIp(provider, "validateOtp", [msisdn, otp], clientIp);
 
     if (!telecomMapper.issuccess(res.responseCode)) {
       throw new Error(res.message || "OTP verification failed");
