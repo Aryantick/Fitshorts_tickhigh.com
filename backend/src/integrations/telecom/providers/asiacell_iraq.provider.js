@@ -24,6 +24,7 @@ class AsiacellIraqProvider {
     this.serviceId = extra.serviceId || "13237";
     this.subdomain = config.subdomain || "asiq";
     this.clientId = config.client_id || 7;
+    this.forwardsClientIp = true;
 
     this.client = axios.create({
       baseURL: this.baseUrl,
@@ -38,6 +39,28 @@ class AsiacellIraqProvider {
   }
 
   /**
+   * Headers Java uses to recover the customer IP. Body and query stay unchanged.
+   */
+  _forwardedIpHeaders(clientIp, baseHeaders = {}) {
+    const headers = { ...baseHeaders };
+    if (clientIp) {
+      headers["X-Forwarded-For"] = String(clientIp);
+      headers["X-Real-IP"] = String(clientIp);
+    }
+    return headers;
+  }
+
+  _logForwardedIp(action, msisdn, clientIp) {
+    if (!clientIp) return;
+    console.info(
+      "[AsiacellIraq IP] action=%s msisdn=%s customerIp=%s forwardedHeaders=X-Forwarded-For,X-Real-IP",
+      action,
+      msisdn,
+      clientIp
+    );
+  }
+
+  /**
    * 1. Check Subscription Status
    * Target: GET /beecell-asiacell/api/v1/subscribers/{msisdn}/info?serviceId={serviceId}
    * 
@@ -47,17 +70,22 @@ class AsiacellIraqProvider {
    * - {"msisdn":"...", "status":"Unsubscriber"}
    * - {"msisdn":"...", "status":"Not Found"}
    */
-  async checkSub(msisdn) {
+  async checkSub(msisdn, clientIp = null) {
     try {
+      this._logForwardedIp("checkSub", msisdn, clientIp);
       const encodedMsisdn = encodeURIComponent(String(msisdn));
+      const requestConfig = {
+        metadata: { action: "checkSub", msisdn },
+        params: {
+          serviceId: this.serviceId,
+        },
+      };
+      if (clientIp) {
+        requestConfig.headers = this._forwardedIpHeaders(clientIp);
+      }
       const response = await this.client.get(
         `/beecell-asiacell/api/v1/subscribers/${encodedMsisdn}/info`,
-        {
-          metadata: { action: "checkSub", msisdn },
-          params: {
-            serviceId: this.serviceId,
-          },
-        }
+        requestConfig
       );
 
       const data = response.data || {};
@@ -114,15 +142,16 @@ class AsiacellIraqProvider {
    * Target: POST /beecell-asiacell/api/v1/otp/send-pin
    * Payload: { "msisdn": "9647701234567" }
    */
-  async subscribeOtp(msisdn, subServiceId = null) {
+  async subscribeOtp(msisdn, subServiceId = null, clientIp = null, action = "subscribeOtp") {
     try {
+      this._logForwardedIp(action, msisdn, clientIp);
       const payload = {
         msisdn: String(msisdn),
       };
 
       const response = await this.client.post("/beecell-asiacell/api/v1/otp/send-pin", payload, {
-        metadata: { action: "subscribeOtp", msisdn },
-        headers: { "Content-Type": "application/json" },
+        metadata: { action, msisdn },
+        headers: this._forwardedIpHeaders(clientIp, { "Content-Type": "application/json" }),
       });
 
       const data = response.data || {};
@@ -153,16 +182,17 @@ class AsiacellIraqProvider {
    * Target: POST /beecell-asiacell/api/v1/otp/verify-pin
    * Payload: { "msisdn": "9647701234567", "pin": "1234" }
    */
-  async validateOtp(msisdn, otp) {
+  async validateOtp(msisdn, otp, clientIp = null, action = "validateOtp") {
     try {
+      this._logForwardedIp(action, msisdn, clientIp);
       const payload = {
         msisdn: String(msisdn),
         pin: String(otp),
       };
 
       const response = await this.client.post("/beecell-asiacell/api/v1/otp/verify-pin", payload, {
-        metadata: { action: "validateOtp", msisdn },
-        headers: { "Content-Type": "application/json" },
+        metadata: { action, msisdn },
+        headers: this._forwardedIpHeaders(clientIp, { "Content-Type": "application/json" }),
       });
 
       const data = response.data || {};
@@ -193,15 +223,15 @@ class AsiacellIraqProvider {
    * 4. Send Auth OTP (Login Flow)
    * Fallback for existing users if directAccess is bypassed
    */
-  async authOtpGenerate(msisdn) {
-    return this.subscribeOtp(msisdn);
+  async authOtpGenerate(msisdn, clientIp = null) {
+    return this.subscribeOtp(msisdn, null, clientIp, "authOtpGenerate");
   }
 
   /**
    * 5. Validate Auth OTP (Login Flow)
    */
-  async authOtpValidate(msisdn, otp) {
-    return this.validateOtp(msisdn, otp);
+  async authOtpValidate(msisdn, otp, clientIp = null) {
+    return this.validateOtp(msisdn, otp, clientIp, "authOtpValidate");
   }
 
   /**

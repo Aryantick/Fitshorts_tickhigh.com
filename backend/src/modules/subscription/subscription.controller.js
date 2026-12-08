@@ -1,5 +1,6 @@
 const Service = require("./subscription.service");
 const apiResponse = require("../../utils/apiResponse");
+const { resolveClientIp } = require("../../utils/clientIp");
 
 /**
  * Controller: Check MSISDN Subscription Status (POST /api/msisdn/check)
@@ -14,7 +15,8 @@ async function checkMsisdn(req, res) {
 
   try {
     const clientId = req.client ? req.client.id : 1;
-    const result = await Service.checkMsisdnStatus(msisdn, clientId);
+    const clientIp = resolveClientIp(req);
+    const result = await Service.checkMsisdnStatus(msisdn, clientId, clientIp);
 
     if (result.refreshToken) {
       res.cookie("refreshToken", result.refreshToken, {
