@@ -64,9 +64,9 @@ async function createReel(userId, title, description, rawS3Key, category, musicI
   }
 }
 
-async function getFeed(clientId = 1, page = 1, limit = 10) {
+async function getFeed(clientId = 1, page = 1, limit = 10, userId = null) {
   try {
-    const reels = await ReelsRepository.findFeedReels(clientId, page, limit);
+    const reels = await ReelsRepository.findFeedReels(clientId, page, limit, userId);
 
     const reelsWithUrls = await Promise.all(
       reels.map(async (reel) => {
@@ -132,6 +132,7 @@ async function getFeed(clientId = 1, page = 1, limit = 10) {
           music_artist: musicArtist,
           view_count: Math.max(reel.view_count || 0, realtimeStats.views),
           like_count: Math.max(reel.like_count || 0, realtimeStats.likes),
+          isLiked: Boolean(reel.isLiked),
         };
       })
     );
@@ -143,9 +144,9 @@ async function getFeed(clientId = 1, page = 1, limit = 10) {
   }
 }
 
-async function getReelById(id, clientId = 1) {
+async function getReelById(id, clientId = 1, userId = null) {
   try {
-    const reel = await ReelsRepository.findReelById(id, clientId);
+    const reel = await ReelsRepository.findReelById(id, clientId, userId);
     if (!reel) {
       throw new Error("Reel not found");
     }
@@ -179,6 +180,7 @@ async function getReelById(id, clientId = 1) {
       thumbUrl,
       view_count: Math.max(reel.view_count || 0, realtimeStats.views),
       like_count: Math.max(reel.like_count || 0, realtimeStats.likes),
+      isLiked: Boolean(reel.isLiked),
     };
   } catch (error) {
     console.error("getReelById error:", error.message);

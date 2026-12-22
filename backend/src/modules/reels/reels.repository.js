@@ -10,21 +10,51 @@ async function createReel(userId, title, description, rawS3Key, category, musicI
   return result;
 }
 
-async function findFeedReels(clientId = 1, page = 1, limit = 10) {
+async function findFeedReels(clientId = 1, page = 1, limit = 10, userId = null) {
   const offset = (Math.max(1, Number(page)) - 1) * Number(limit);
   const [rows] = await pool.query(
-    "SELECT * FROM reels WHERE status IN (?, ?) AND client_id = ? ORDER BY created_at DESC LIMIT ? OFFSET ?",
-    [REEL_STATUS.PUBLISHED, REEL_STATUS.APPROVED, clientId, Number(limit), Number(offset)]
+    `SELECT r.*,
+      EXISTS (
+        SELECT 1
+        FROM reel_likes rl
+        WHERE rl.reel_id = r.id
+          AND rl.user_id = ?
+      ) AS isLiked
+    FROM reels r
+    WHERE r.status IN (?, ?) AND r.client_id = ?
+    ORDER BY r.created_at DESC
+    LIMIT ? OFFSET ?`,
+    [userId, REEL_STATUS.PUBLISHED, REEL_STATUS.APPROVED, clientId, Number(limit), Number(offset)]
   );
   return rows;
 }
 
-async function findReelById(id, clientId) {
+async function findReelById(id, clientId, userId = null) {
+  const hasUser = userId !== null && userId !== undefined;
+  const likedSelect = hasUser
+    ? `EXISTS (
+        SELECT 1
+        FROM reel_likes rl
+        WHERE rl.reel_id = r.id
+          AND rl.user_id = ?
+      ) AS isLiked`
+    : "0 AS isLiked";
+
+  const params = hasUser ? [userId, id] : [id];
+
   if (clientId) {
-    const [rows] = await pool.query("SELECT * FROM reels WHERE id = ? AND client_id = ?", [id, clientId]);
+    params.push(clientId);
+    const [rows] = await pool.query(
+      `SELECT r.*, ${likedSelect} FROM reels r WHERE r.id = ? AND r.client_id = ?`,
+      params
+    );
     return rows[0] || null;
   }
-  const [rows] = await pool.query("SELECT * FROM reels WHERE id = ?", [id]);
+
+  const [rows] = await pool.query(
+    `SELECT r.*, ${likedSelect} FROM reels r WHERE r.id = ?`,
+    params
+  );
   return rows[0] || null;
 }
 

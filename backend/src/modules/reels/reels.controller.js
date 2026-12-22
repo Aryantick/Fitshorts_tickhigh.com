@@ -43,10 +43,11 @@ async function uploadReel(req, res) {
 
 async function getFeed(req, res) {
   try {
+    const userId = req.user.userId;
     const clientId = req.client ? req.client.id : 1;
     const page = parseInt(req.query.page, 10) || 1;
     const limit = parseInt(req.query.limit, 10) || 10;
-    const result = await ReelService.getFeed(clientId, page, limit);
+    const result = await ReelService.getFeed(clientId, page, limit, userId);
     return apiResponse(res, 200, "Feed fetched successfully", result);
   } catch (error) {
     return apiResponse(res, 400, error.message);
@@ -59,8 +60,9 @@ async function getReelById(req, res) {
     return apiResponse(res, 400, "id is required");
   }
   try {
+    const userId = req.user.userId;
     const clientId = req.client ? req.client.id : 1;
-    const result = await ReelService.getReelById(id, clientId);
+    const result = await ReelService.getReelById(id, clientId, userId);
     return apiResponse(res, 200, "Reel Fetched Successfully", result);
   } catch (error) {
     return apiResponse(res, 400, error.message);
